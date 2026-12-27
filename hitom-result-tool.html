@@ -189,6 +189,31 @@
     </div>
     <div class="foot">蓝色行为基因区块头；浅橙色行为含非 WT 变异的克隆。仅展示已应用指定基因剔除后的最终结果。</div>
   </div>
+
+  <div class="card">
+    <h2><span class="step">6</span>简表生成（孔 / 基因 / 左-右变异类型）</h2>
+    <div class="row" style="font-size:12px;gap:16px">
+      <label style="white-space:nowrap"><input type="checkbox" id="sumOnlyEdit" checked> 仅列非 WT 编辑</label>
+      <label style="white-space:nowrap"><input type="checkbox" id="sumShortGene" checked> 基因缩写（如 m13）</label>
+      <label style="white-space:nowrap"><input type="checkbox" id="sumStripZero"> 孔号去前导零</label>
+      <label style="white-space:nowrap"><input type="checkbox" id="sumExtra"> 附加 Reads / Ratio</label>
+      <label style="white-space:nowrap">分隔符
+        <select id="sumSep" style="width:auto;display:inline-block;padding:4px 8px">
+          <option value=",">逗号（CSV）</option>
+          <option value="tab">制表符（XLS）</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btnSummary" disabled>生成简表</button>
+      <button class="btn ghost" id="btnDownSummary" disabled>下载简表</button>
+      <span class="foot" id="sumStat"></span>
+    </div>
+    <textarea id="sumOut" readonly style="width:100%;height:200px;margin-top:10px;border:1px solid var(--line);
+      border-radius:7px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px;
+      background:#fafcff;color:var(--ink);resize:vertical" placeholder="生成最终版后自动显示简表，例如 003,m14,4D/4D"></textarea>
+    <div class="foot">规则：每个「孔 × 基因」取主克隆（rank1）的「左变异类型/右变异类型」，按孔号、基因编号升序排列。</div>
+  </div>
 </main>
 
 <script>
@@ -204,6 +229,7 @@ const state = {
   reportText: "", reportEncoding: "",
   run: "", wells: [], genes: [], blocks: [], mimeRemoved: 0,
   finalResult: "", finalResultName: "", finalReport: "", finalReportName: "",
+  summaryText: "", summaryName: "",
   design: null, refLoaded: false, applied: false
 };
 
@@ -369,6 +395,8 @@ async function handleFiles(files){
     state.wells = [...new Set(parsed.blocks.map(b => Number(b.well)))].sort((a,b)=>a-b);
     state.genes = [...new Set(parsed.blocks.map(b => b.gene))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
     state.applied = false;
+    state.summaryText = ""; state.summaryName = "";
+    buildSummary();
     state.refLoaded = false; state.design = null;
     document.getElementById("refMsg").className = "msg";
     setRefStatus();
@@ -439,13 +467,57 @@ function apply(){
     document.getElementById("btnDownReport").disabled = true;
   }
   state.applied = true;
+  state.runLabel = run;
   document.getElementById("btnDownResult").disabled = false;
   renderSummary(kw, kg, rows);
   renderDetail();
+  buildSummary();
   let msg = "最终版已生成：" + state.finalResultName + "（" + state.finalBlocks.length + " 区块 / " + rows + " 变体行）" +
     "；剔除指定基因区块 " + removed + " 个。";
   if (state.finalReportName) msg += " report：" + state.finalReportName + "（UTF-8）。";
   show("applyMsg", msg, "ok");
+}
+
+function buildSummary(){
+  const btnS = document.getElementById("btnSummary");
+  const btnD = document.getElementById("btnDownSummary");
+  if (!state.applied){
+    btnS.disabled = true; btnD.disabled = true;
+    document.getElementById("sumOut").value = "";
+    document.getElementById("sumStat").textContent = "";
+    return;
+  }
+  btnS.disabled = false;
+  const onlyEdit = document.getElementById("sumOnlyEdit").checked;
+  const shortG = document.getElementById("sumShortGene").checked;
+  const stripZero = document.getElementById("sumStripZero").checked;
+  const extra = document.getElementById("sumExtra").checked;
+  const sep = document.getElementById("sumSep").value === "tab" ? "\t" : ",";
+  const date = document.getElementById("dateInput").value.trim() || todayStr();
+  const run = state.runLabel || state.run || "RUN";
+  const sortGene = g => { const m = /(\d+)/.exec(g); return m ? parseInt(m[1],10) : 99999; };
+  const sorted = [...state.finalBlocks].sort((a,b) =>
+    Number(a.well) - Number(b.well) || sortGene(a.gene) - sortGene(b.gene) || a.gene.localeCompare(b.gene));
+  const out = [], wells = new Set(), genes = new Set();
+  for (const b of sorted){
+    if (!b.rows.length) continue;
+    const f = b.rows[0].split("\t");
+    const lt = f[3] || "WT", rt = f[4] || "WT";
+    if (onlyEdit && lt === "WT" && rt === "WT") continue;
+    const well = stripZero ? String(Number(b.well)) : b.well;
+    const gm = /^(m\d+)/.exec(b.gene);
+    const gname = (shortG && gm) ? gm[1] : b.gene;
+    const row = [well, gname, lt + "/" + rt];
+    if (extra) row.push(f[1] || "", f[2] || "");
+    out.push(row.join(sep));
+    wells.add(b.well); genes.add(gname);
+  }
+  state.summaryText = out.join("\n") + (out.length ? "\n" : "");
+  state.summaryName = run + "_summary_" + date + (sep === "\t" ? ".xls" : ".csv");
+  document.getElementById("sumOut").value = state.summaryText;
+  document.getElementById("sumStat").textContent =
+    "共 " + out.length + " 条 · " + wells.size + " 孔 · " + genes.size + " 基因";
+  btnD.disabled = !out.length;
 }
 
 function renderSummary(kw, kg, rows){
@@ -618,6 +690,11 @@ document.getElementById("btnApply").onclick = apply;
 document.getElementById("btnReset").onclick = () => location.reload();
 document.getElementById("btnDownResult").onclick = () => download(state.finalResult, state.finalResultName);
 document.getElementById("btnDownReport").onclick = () => download(state.finalReport, state.finalReportName);
+document.getElementById("btnSummary").onclick = buildSummary;
+document.getElementById("btnDownSummary").onclick = () => download(state.summaryText, state.summaryName);
+["sumOnlyEdit","sumShortGene","sumStripZero","sumExtra","sumSep"].forEach(id => {
+  document.getElementById(id).addEventListener("change", buildSummary);
+});
 ["filterWell","filterGene","filterEdit"].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener(id === "filterEdit" ? "change" : "input", renderDetail);

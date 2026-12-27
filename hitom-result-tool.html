@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hi-TOM 结果整理工具（自用）</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1c2633; --muted:#64748b;
+    --line:#dde3ec; --accent:#1d4ed8; --accent-soft:#eff6ff;
+    --ok:#15803d; --ok-soft:#f0fdf4; --warn:#b45309; --warn-soft:#fffbeb;
+    --err:#b91c1c; --err-soft:#fef2f2; --head:#0f2942;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.55}
+  header{background:var(--head);color:#e8f0fb;padding:18px 28px;
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  header h1{margin:0;font-size:18px;font-weight:650;letter-spacing:.2px}
+  header .sub{font-size:12px;color:#9fb6d1;margin-top:3px}
+  .badge{font-size:11px;border:1px solid #3b5c82;border-radius:999px;
+    padding:3px 10px;color:#cfe1f7;background:#173a5e}
+  main{max-width:1280px;margin:22px auto 60px;padding:0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+    padding:18px 20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(15,41,66,.04)}
+  .card h2{margin:0 0 12px;font-size:15px;font-weight:650;
+    display:flex;align-items:center;gap:8px}
+  .step{display:inline-flex;width:21px;height:21px;border-radius:5px;
+    background:var(--accent);color:#fff;font-size:12px;align-items:center;
+    justify-content:center;font-weight:700}
+  .drop{border:2px dashed #b9c8db;border-radius:9px;padding:26px 18px;
+    text-align:center;background:#fafcff;cursor:pointer;transition:.15s}
+  .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+  .drop strong{display:block;font-size:15px;margin-bottom:5px}
+  .drop span{color:var(--muted);font-size:12px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .col{flex:1;min-width:260px}
+  label.field{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+  input[type=text],input[type=number],select{border:1px solid var(--line);
+    border-radius:6px;padding:7px 10px;font-size:13px;color:var(--ink);
+    background:#fff;width:100%}
+  input:focus,select:focus{outline:2px solid #bfdbfe;border-color:var(--accent)}
+  .mime-edit{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .mime-edit input{flex:1}
+  .btn{border:1px solid var(--accent);background:var(--accent);color:#fff;
+    border-radius:6px;padding:8px 15px;font-size:13px;font-weight:600;
+    cursor:pointer;transition:.15s}
+  .btn:hover{background:#1e40af}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.ghost{background:#fff;color:var(--accent)}
+  .btn.ghost:hover{background:var(--accent-soft)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .stat{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fafcff}
+  .stat .k{font-size:11px;color:var(--muted)}
+  .stat .v{font-size:19px;font-weight:700;margin-top:2px;word-break:break-all}
+  .stat .v.small{font-size:14px}
+  .msg{padding:10px 13px;border-radius:7px;font-size:13px;margin-top:12px;display:none}
+  .msg.show{display:block}
+  .msg.ok{background:var(--ok-soft);color:var(--ok);border:1px solid #bbf7d0}
+  .msg.warn{background:var(--warn-soft);color:var(--warn);border:1px solid #fde68a}
+  .msg.err{background:var(--err-soft);color:var(--err);border:1px solid #fecaca}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{font-size:11px;padding:3px 8px;border-radius:5px;background:#eef2f8;
+    border:1px solid #d8e1ee;color:#334155;font-family:ui-monospace,Consolas,monospace}
+  .chip.missing{background:#fff7ed;border-color:#fed7aa;color:#9a3412}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .toolbar .f{width:auto;min-width:130px}
+  .toolbar .f.wide{min-width:220px}
+  .table-wrap{overflow:auto;max-height:460px;border:1px solid var(--line);border-radius:7px}
+  table{border-collapse:collapse;width:100%;font-size:12px;
+    font-family:ui-monospace,Consolas,"Microsoft YaHei",monospace}
+  th,td{border-bottom:1px solid #edf1f7;padding:6px 9px;text-align:left;
+    white-space:nowrap}
+  th{position:sticky;top:0;background:#f1f5fb;color:#334155;font-weight:650;
+    z-index:2;border-bottom:1px solid var(--line)}
+  tr.blk td{background:#e8effa;font-weight:700;color:#0f2942}
+  tr.edit td{background:#fff8f0}
+  tr:hover td{filter:brightness(.98)}
+  td.seq{max-width:280px;overflow:hidden;text-overflow:ellipsis;color:#64748b}
+  .foot{color:var(--muted);font-size:11px;margin-top:8px}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hi-TOM 结果整理工具</h1>
+    <div class="sub">官方 result.xls / report.xls 解析 · 指定基因剔除 · 参考序列核验 · 日期标注最终版导出</div>
+  </div>
+  <div class="badge">离线运行 · 数据不上传 · 无外部依赖</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2><span class="step">1</span>导入 Hi-TOM 官方结果包</h2>
+    <div class="row">
+      <div class="col">
+        <div class="drop" id="dropZone">
+          <strong>拖入或点击选择文件</strong>
+          <span>支持 -result.tar.gz（含一层/两层嵌套）、all-*-result.xls、all-*-report.xls；可同时多选</span>
+        </div>
+        <input type="file" id="fileInput" multiple class="hide" accept=".gz,.xls,.xlsx,.txt,">
+      </div>
+    </div>
+    <div id="loadMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">2</span>整理设置</h2>
+    <div class="row">
+      <div class="col" style="max-width:210px">
+        <label class="field">标注日期（YYYYMMDD）</label>
+        <input type="text" id="dateInput">
+      </div>
+      <div class="col" style="max-width:240px">
+        <label class="field">运行号（留空则自动识别）</label>
+        <input type="text" id="runInput" placeholder="如 RUN001">
+      </div>
+      <div class="col" style="max-width:260px">
+        <label class="field">导出文件名后缀</label>
+        <input type="text" id="suffixInput" value="final">
+      </div>
+      <div class="col" style="min-width:280px">
+        <label class="field">需要剔除的基因（逗号分隔）</label>
+        <div class="mime-edit">
+          <input type="text" id="mimeInput" value="GeneA, GeneB, GeneC" placeholder="如 GeneA, GeneB">
+          <label style="font-size:12px;white-space:nowrap;color:var(--muted)">
+            <input type="checkbox" id="mimeChk" checked> 启用剔除
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="btnApply" disabled>应用整理并生成最终版</button>
+      <button class="btn ghost" id="btnReset">清空重置</button>
+      <button class="btn ghost" id="btnDownResult" disabled>下载 result.xls</button>
+      <button class="btn ghost" id="btnDownReport" disabled>下载 report.xls</button>
+      <span id="refStatus" style="font-size:12px;color:var(--warn);margin-left:auto">参考序列：未载入（必选）</span>
+    </div>
+    <div id="applyMsg" class="msg"></div>
+  </div>
+
+  <div class="card" id="summaryCard">
+    <h2><span class="step">3</span>数据概览</h2>
+    <div class="stats" id="statsBox">
+      <div class="stat"><div class="k">状态</div><div class="v small">待导入</div></div>
+    </div>
+    <div style="margin-top:12px">
+      <div class="field">基因面板（点击基因可筛选下方明细）</div>
+      <div class="chips" id="geneChips"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">4</span>设计参考序列核验（必选）</h2>
+    <div class="row">
+      <div class="col">
+        <div class="drop" id="refDrop" style="padding:16px">
+          <strong>拖入 / 选择参考序列文件（示例：ref_genes.txt）</strong>
+          <span>FASTA 格式 &gt;GeneA 及后续序列行，用于核验基因 ID 与 WT 共识序列；未载入时禁止生成最终版</span>
+        </div>
+        <input type="file" id="refInput" class="hide" accept=".txt,.fa,.fasta,.fna,">
+        <button class="btn ghost" id="btnDemoRef" style="margin-top:10px">载入演示参考序列（仅预览，不解锁导出）</button>
+      </div>
+    </div>
+    <div id="refMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">5</span>结果明细浏览</h2>
+    <div class="toolbar">
+      <input type="text" class="f" id="filterWell" placeholder="孔号，如 12">
+      <input type="text" class="f wide" id="filterGene" placeholder="基因，如 GeneA">
+      <label style="font-size:12px;white-space:nowrap">
+        <input type="checkbox" id="filterEdit"> 仅看非 WT 编辑行
+      </label>
+      <span class="foot" id="rowCount"></span>
+    </div>
+    <div class="table-wrap">
+      <table id="detailTable">
+        <thead><tr>
+          <th>区块 / Sort</th><th>Reads</th><th>Ratio</th>
+          <th>左变异类型</th><th>右变异类型</th><th>左变异</th><th>右变异</th>
+          <th>左端序列</th><th>右端序列</th>
+        </tr></thead>
+        <tbody><tr><td colspan="9" style="color:#64748b">导入结果后显示</td></tr></tbody>
+      </table>
+    </div>
+    <div class="foot">蓝色行为基因区块头；浅橙色行为含非 WT 变异的克隆。仅展示已应用指定基因剔除后的最终结果。</div>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const HDR_LINE = "Sort\tReads number\tRatio\tLeft variation type\tRight variation type\tLeft variation\tRight variation\tLeft reads seq\tRight reads seq";
+const BLOCK_RE = /^(\d{3})-ref(.+)$/;
+const ROW_RE = /^\d+\t/;
+
+const state = {
+  rawResultText: "", rawResultName: "",
+  rawReportBytes: null, rawReportName: "",
+  reportText: "", reportEncoding: "",
+  run: "", wells: [], genes: [], blocks: [], mimeRemoved: 0,
+  finalResult: "", finalResultName: "", finalReport: "", finalReportName: "",
+  design: null, refLoaded: false, applied: false
+};
+
+function setRefStatus(){
+  const el = document.getElementById("refStatus");
+  if (state.refLoaded){
+    el.textContent = "参考序列：已载入 " + Object.keys(state.design || {}).length + " 个基因（核验通过）";
+    el.style.color = "var(--ok)";
+  } else {
+    el.textContent = "参考序列：未载入（必选）";
+    el.style.color = "var(--warn)";
+  }
+}
+
+function todayStr(){
+  const d = new Date();
+  const p = n => String(n).padStart(2,"0");
+  return "" + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate());
+}
+document.getElementById("dateInput").value = todayStr();
+setRefStatus();
+
+function show(id, text, kind){
+  const el = document.getElementById(id);
+  el.className = "msg show " + (kind || "ok");
+  el.textContent = text;
+}
+function hide(id){ document.getElementById(id).className = "msg"; }
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+// ---------- gzip + tar (pure JS, browser DecompressionStream) ----------
+async function gunzip(bytes){
+  if (typeof DecompressionStream === "undefined")
+    throw new Error("当前浏览器不支持 DecompressionStream，请使用新版 Edge / Chrome。");
+  const ds = new DecompressionStream("gzip");
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function parseTar(bytes){
+  const dec = new TextDecoder("utf-8");
+  const out = [];
+  let off = 0;
+  while (off + 512 <= bytes.length){
+    const head = bytes.subarray(off, off + 512);
+    // all-zero block => end
+    let zero = true;
+    for (let i = 0; i < 512; i++){ if (head[i] !== 0){ zero = false; break; } }
+    if (zero) break;
+    let name = dec.decode(head.subarray(0,100)).replace(/\0.*$/,"").trim();
+    const prefix = dec.decode(head.subarray(345,500)).replace(/\0.*$/,"").trim();
+    if (prefix) name = prefix + "/" + name;
+    const sizeStr = dec.decode(head.subarray(124,136)).replace(/[\0 ]/g,"").trim();
+    const size = sizeStr ? parseInt(sizeStr, 8) : 0;
+    if (!isFinite(size) || size < 0) { off += 512; continue; }
+    const type = String.fromCharCode(head[156]);
+    const data = bytes.subarray(off + 512, off + 512 + size);
+    if (type === "0" || type === "\0") out.push({name, data});
+    off += 512 + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+async function unpackBytes(name, bytes, depth){
+  if (depth > 4) throw new Error("压缩包嵌套层数过多");
+  const low = name.toLowerCase();
+  if (low.endsWith(".tar.gz") || low.endsWith(".tgz")){
+    const tarBytes = await gunzip(bytes);
+    const entries = parseTar(tarBytes);
+    if (!entries.length) throw new Error("压缩包内未找到有效文件：" + name);
+    // prefer xls entries if present, else recurse into nested tar.gz
+    const xls = entries.filter(e => /\.(xls|xlsx)$/i.test(e.name));
+    if (xls.length) return xls;
+    const nested = entries.filter(e => /\.tar\.gz$|\.tgz$/i.test(e.name));
+    let all = [];
+    for (const e of nested){
+      try { all = all.concat(await unpackBytes(e.name, e.data, depth + 1)); }
+      catch(err){}
+    }
+    if (!all.length) throw new Error("压缩包中未找到 result.xls / report.xls：" + name);
+    return all;
+  }
+  if (low.endsWith(".gz")){
+    return [{name: name.replace(/\.gz$/i,""), data: await gunzip(bytes)}];
+  }
+  return [{name, data: bytes}];
+}
+
+function decodeReport(bytes){
+  const utf8 = new TextDecoder("utf-8", {fatal:true});
+  try { return {text: utf8.decode(bytes), enc: "utf-8"}; }
+  catch(e){ return {text: new TextDecoder("gbk").decode(bytes), enc: "gbk"}; }
+}
+
+function parseResult(text){
+  const lines = text.replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n").filter(l => l !== "");
+  if (!lines.length || lines[0] !== HDR_LINE)
+    throw new Error("不是官方 Hi-TOM 9 列 result.xls 格式（表头不匹配）");
+  const blocks = [];
+  let cur = null;
+  for (let i = 1; i < lines.length; i++){
+    const ln = lines[i];
+    const m = BLOCK_RE.exec(ln);
+    if (m){
+      cur = {header: ln, well: m[1], gene: m[2], rows: []};
+      blocks.push(cur);
+    } else if (ROW_RE.test(ln)){
+      if (!cur) throw new Error("第 " + (i+1) + " 行变体记录缺少所属基因区块头");
+      cur.rows.push(ln);
+    }
+  }
+  return {lines, blocks};
+}
+
+function inferRun(names){
+  for (const n of names){
+    const m = /^(?:all-)?([A-Za-z0-9][A-Za-z0-9_-]*?)-Hi-TOM/i.exec(n);
+    if (m) return m[1];
+  }
+  for (const n of names){
+    const m = /^([A-Za-z0-9][A-Za-z0-9_-]*?)-result\.tar\.gz$/i.exec(n);
+    if (m) return m[1];
+  }
+  return "RUN";
+}
+
+async function handleFiles(files){
+  hide("loadMsg");
+  let resultFile = null, reportFile = null, allNames = [], warnings = [];
+  try{
+    for (const f of files){
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let entries;
+      try { entries = await unpackBytes(f.name, bytes, 0); }
+      catch(err){ warnings.push(f.name + "：" + err.message); continue; }
+      for (const e of entries){
+        allNames.push(e.name);
+        const bn = e.name.split("/").pop();
+        const txt = new TextDecoder("utf-8", {fatal:false}).decode(e.data);
+        if (/result\.xls$/i.test(bn) && txt.startsWith("Sort\tReads number")){
+          resultFile = {name: bn, text: txt};
+        } else if (/report\.xls$/i.test(bn)){
+          const d = decodeReport(e.data);
+          if (d.text.includes("样品名称") && /^\s*\d+\t/m.test(d.text))
+            reportFile = {name: bn, text: d.text, enc: d.enc};
+        }
+      }
+    }
+    if (!resultFile){
+      let hint = "未解析到官方 result.xls。";
+      if (allNames.some(n => /-Split/i.test(n))) hint += " 注意：Split 包为原始 fastq，本工具仅处理官方 -result 结果包。";
+      if (warnings.length) hint += " " + warnings.join("；");
+      show("loadMsg", hint, "err");
+      return;
+    }
+    const parsed = parseResult(resultFile.text);
+    state.rawResultText = resultFile.text;
+    state.rawResultName = resultFile.name;
+    state.blocks = parsed.blocks;
+    state.run = inferRun(allNames.concat([resultFile.name]));
+    state.wells = [...new Set(parsed.blocks.map(b => Number(b.well)))].sort((a,b)=>a-b);
+    state.genes = [...new Set(parsed.blocks.map(b => b.gene))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    state.applied = false;
+    state.refLoaded = false; state.design = null;
+    document.getElementById("refMsg").className = "msg";
+    setRefStatus();
+    state.rawReportBytes = null; state.reportText = "";
+    if (reportFile){
+      state.reportText = reportFile.text;
+      state.reportEncoding = reportFile.enc;
+      state.rawReportName = reportFile.name;
+    }
+    document.getElementById("runInput").value = state.run;
+    document.getElementById("btnApply").disabled = false;
+    let info = "已载入结果：" + resultFile.name + "（孔 " +
+      (state.wells.length ? state.wells[0] + "–" + state.wells[state.wells.length-1] : "-") +
+      "，共 " + state.wells.length + " 孔，" + state.blocks.length + " 区块，" +
+      parsed.blocks.reduce((s,b)=>s+b.rows.length,0) + " 变体行）";
+    if (reportFile) info += "；已载入 report.xls（" + reportFile.enc.toUpperCase() + "，共 " + reportFile.text.split("\n").length + " 行）";
+    else info += "；未检测到 report.xls（可单独补选）";
+    if (warnings.length) info += "。跳过：" + warnings.join("；");
+    show("loadMsg", info, warnings.length ? "warn" : "ok");
+    renderSummary();
+    renderDetail();
+    show("applyMsg", "请核对设置后点击「应用整理并生成最终版」。", "warn");
+  }catch(err){
+    show("loadMsg", "解析失败：" + err.message, "err");
+  }
+}
+
+function getMimeSet(){
+  if (!document.getElementById("mimeChk").checked) return new Set();
+  return new Set(document.getElementById("mimeInput").value.split(/[,，\s]+/).map(s=>s.trim()).filter(Boolean));
+}
+
+function apply(){
+  hide("applyMsg");
+  if (!state.refLoaded){
+    show("applyMsg", "必须先载入设计参考序列并完成核验，才能生成最终版。请在下方「设计参考序列核验（必选）」中导入 FASTA 文件。", "err");
+    return;
+  }
+  const date = document.getElementById("dateInput").value.trim() || todayStr();
+  const suffix = document.getElementById("suffixInput").value.trim();
+  const run = document.getElementById("runInput").value.trim() || state.run || "HiTOM";
+  const mime = getMimeSet();
+  const kept = [];
+  let removed = 0, rows = 0;
+  for (const b of state.blocks){
+    if (mime.has(b.gene)){ removed++; continue; }
+    kept.push(b.header);
+    for (const r of b.rows){ kept.push(r); rows++; }
+  }
+  state.finalResult = HDR_LINE + "\n" + kept.join("\n") + "\n";
+  state.finalResultName = run + "_result" + (suffix ? "_" + suffix : "") + "_" + date + ".xls";
+  state.mimeRemoved = removed;
+  const kw = [...new Set(kept.map(l => { const m = BLOCK_RE.exec(l); return m ? Number(m[1]) : null; }).filter(Boolean))].sort((a,b)=>a-b);
+  const kg = [...new Set(kept.map(l => { const m = BLOCK_RE.exec(l); return m ? m[2] : null; }).filter(Boolean))];
+  state.finalBlocks = kept.filter(l => BLOCK_RE.test(l)).map(l => { const m = BLOCK_RE.exec(l); return {header:l, well:m[1], gene:m[2], rows:[]}; });
+  let bi = -1;
+  for (const l of kept){
+    if (BLOCK_RE.test(l)){ bi++; continue; }
+    if (bi >= 0 && bi < state.finalBlocks.length) state.finalBlocks[bi].rows.push(l);
+  }
+  if (state.reportText){
+    const rName = run + "_report" + (suffix ? "_" + suffix : "") + "_" + date + ".xls";
+    state.finalReport = state.reportText;
+    state.finalReportName = rName;
+    document.getElementById("btnDownReport").disabled = false;
+  } else {
+    state.finalReport = ""; state.finalReportName = "";
+    document.getElementById("btnDownReport").disabled = true;
+  }
+  state.applied = true;
+  document.getElementById("btnDownResult").disabled = false;
+  renderSummary(kw, kg, rows);
+  renderDetail();
+  let msg = "最终版已生成：" + state.finalResultName + "（" + state.finalBlocks.length + " 区块 / " + rows + " 变体行）" +
+    "；剔除指定基因区块 " + removed + " 个。";
+  if (state.finalReportName) msg += " report：" + state.finalReportName + "（UTF-8）。";
+  show("applyMsg", msg, "ok");
+}
+
+function renderSummary(kw, kg, rows){
+  const box = document.getElementById("statsBox");
+  const wells = kw || state.wells;
+  const genes = kg || state.genes;
+  const items = [
+    ["状态", state.applied ? "最终版已生成" : "待应用", false],
+    ["运行号", state.run || "-", true],
+    ["基因区块", state.applied ? state.finalBlocks.length : state.blocks.length, false],
+    ["变体行", rows !== undefined ? rows : state.blocks.reduce((s,b)=>s+b.rows.length,0), false],
+    ["孔段", wells.length ? wells[0] + "–" + wells[wells.length-1] : "-", true],
+    ["有数据孔", wells.length + " / " + (state.reportText ? state.reportText.split("\n").filter(l=>/^\s*\d+\t/.test(l)).length : wells.length), false],
+    ["基因数", genes.length, false],
+    ["已剔除基因", state.applied ? state.mimeRemoved : "-", false]
+  ];
+  box.innerHTML = items.map(([k,v,sm]) =>
+    '<div class="stat"><div class="k">' + escapeHtml(k) + '</div><div class="v' +
+    (sm ? ' small' : '') + '">' + escapeHtml(v) + '</div></div>').join("");
+  const chips = document.getElementById("geneChips");
+  chips.innerHTML = genes.map(g =>
+    '<span class="chip" data-gene="' + escapeHtml(g) + '" style="cursor:pointer">' + escapeHtml(g) + '</span>').join("");
+  chips.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    document.getElementById("filterGene").value = c.dataset.gene;
+    renderDetail();
+  });
+}
+
+function renderDetail(){
+  const blocks = state.applied ? state.finalBlocks : state.blocks;
+  const fw = document.getElementById("filterWell").value.trim();
+  const fg = document.getElementById("filterGene").value.trim().toLowerCase();
+  const onlyEdit = document.getElementById("filterEdit").checked;
+  const tbody = document.querySelector("#detailTable tbody");
+  let html = "", shown = 0, editRows = 0;
+  for (const b of blocks){
+    if (fw && !String(b.well).includes(fw) && !("00"+b.well).includes(fw)) continue;
+    if (fg && !b.gene.toLowerCase().includes(fg)) continue;
+    const nonWt = b.rows.filter(r => { const p = r.split("\t"); return !(p[3]==="WT" && p[4]==="WT"); });
+    if (onlyEdit && !nonWt.length) continue;
+    html += '<tr class="blk"><td colspan="9">' + escapeHtml(b.header) + (nonWt.length ? ' <span style="color:#b45309;font-weight:400">(' + nonWt.length + ' 编辑克隆)</span>' : '') + '</td></tr>';
+    shown++;
+    const rows = onlyEdit ? nonWt : b.rows;
+    for (const r of rows){
+      const p = r.split("\t");
+      const isEdit = !(p[3]==="WT" && p[4]==="WT");
+      if (isEdit) editRows++;
+      html += '<tr class="' + (isEdit ? 'edit' : '') + '">' +
+        '<td>' + escapeHtml(p[0]||"") + '</td>' +
+        '<td>' + escapeHtml(p[1]||"") + '</td>' +
+        '<td>' + escapeHtml(p[2]||"") + '</td>' +
+        '<td>' + escapeHtml(p[3]||"") + '</td>' +
+        '<td>' + escapeHtml(p[4]||"") + '</td>' +
+        '<td>' + escapeHtml(p[5]||"") + '</td>' +
+        '<td>' + escapeHtml(p[6]||"") + '</td>' +
+        '<td class="seq" title="' + escapeHtml(p[7]||"") + '">' + escapeHtml(p[7]||"") + '</td>' +
+        '<td class="seq" title="' + escapeHtml(p[8]||"") + '">' + escapeHtml(p[8]||"") + '</td>' +
+        '</tr>';
+    }
+  }
+  tbody.innerHTML = html || '<tr><td colspan="9" style="color:#64748b">无匹配记录</td></tr>';
+  document.getElementById("rowCount").textContent =
+    "显示 " + shown + " 个区块 / " + editRows + " 条非 WT 编辑行";
+}
+
+function download(content, name){
+  const blob = new Blob([content], {type:"text/plain;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+function normGene(s){
+  return String(s).toLowerCase().replace(/[_\-\s]/g,"");
+}
+function parseDesign(text){
+  const design = {};
+  let cur = null;
+  for (const ln of text.split(/\r?\n/)){
+    const t = ln.trim();
+    if (t.startsWith(">")){
+      cur = t.slice(1).trim().split(/\s+/)[0];
+      if (cur) design[cur] = {name: cur, seq: ""};
+      continue;
+    }
+    if (t && cur && design[cur]) design[cur].seq += t.toUpperCase();
+  }
+  return design;
+}
+
+function checkRef(text, isDemo){
+  hide("refMsg");
+  state.refLoaded = false;
+  setRefStatus();
+  state.design = parseDesign(text);
+  const keys = Object.keys(state.design);
+  if (!keys.length){
+    show("refMsg", "未识别到 FASTA 格式的参考序列（需以 >GeneA 开头）。", "err"); return;
+  }
+  state.refLoaded = !isDemo;
+  setRefStatus();
+  const byNorm = new Map();
+  for (const k of keys) byNorm.set(normGene(k), state.design[k]);
+  const blocks = state.applied ? state.finalBlocks : state.blocks;
+  const seen = new Map(), seqOk = [], seqBad = [];
+  for (const b of blocks){
+    const nk = normGene(b.gene);
+    if (!seen.has(nk)) seen.set(nk, new Set());
+    seen.get(nk).add(b.gene);
+    const d = byNorm.get(nk);
+    if (d && d.seq){
+      for (const r of b.rows){
+        const p = r.split("\t");
+        if (p[3]==="WT" && p[4]==="WT" && p[7]){
+          const wt = p[7].toUpperCase();
+          (wt.includes(d.seq) || d.seq.includes(wt) ? seqOk : seqBad).push(d.name);
+          break;
+        }
+      }
+    }
+  }
+  const mismatch = [], missing = [];
+  for (const [nk, raws] of seen){
+    if (!byNorm.has(nk)) mismatch.push([...raws].join("/"));
+  }
+  for (const k of keys) if (!seen.has(normGene(k))) missing.push(k);
+  const chipBox = document.getElementById("geneChips");
+  if (missing.length){
+    chipBox.innerHTML += missing.map(g =>
+      '<span class="chip missing">' + escapeHtml(g) + '（无数据）</span>').join("");
+  }
+  let msg = "已载入参考序列：" + keys.length + " 个基因；结果中 " + seen.size + " 个。";
+  msg += " ID 错配：" + (mismatch.length ? mismatch.join("；") : "0");
+  msg += "；WT 序列子串核验通过 " + new Set(seqOk).size + " 个基因" + (seqBad.length ? "，异常 " + [...new Set(seqBad)].join(",") : "");
+  if (missing.length) msg += "；参考中无数据靶点：" + missing.join(", ");
+  if (isDemo) msg += "。【演示数据，不解锁最终版导出；请载入真实参考序列文件】";
+  show("refMsg", msg, (isDemo || mismatch.length || seqBad.length) ? "warn" : "ok");
+}
+
+async function handleRef(file){
+  const text = await file.text();
+  checkRef(text, false);
+}
+
+const DEMO_REF = [
+  ">GeneA", "ACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT",
+  ">GeneB", "TGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCATGCA",
+  ">GeneC", "GGCCAATTCGATCCGGATACGTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTAGCTA"
+].join("\n");
+
+// ---------- events ----------
+const dz = document.getElementById("dropZone");
+dz.onclick = () => document.getElementById("fileInput").click();
+dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); };
+dz.ondragleave = () => dz.classList.remove("over");
+dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); handleFiles(e.dataTransfer.files); };
+document.getElementById("fileInput").onchange = e => { handleFiles(e.target.files); e.target.value = ""; };
+
+const rdz = document.getElementById("refDrop");
+rdz.onclick = () => document.getElementById("refInput").click();
+rdz.ondragover = e => { e.preventDefault(); rdz.classList.add("over"); };
+rdz.ondragleave = () => rdz.classList.remove("over");
+rdz.ondrop = e => { e.preventDefault(); rdz.classList.remove("over"); if (e.dataTransfer.files[0]) handleRef(e.dataTransfer.files[0]); };
+document.getElementById("refInput").onchange = e => { if (e.target.files[0]) handleRef(e.target.files[0]); e.target.value = ""; };
+document.getElementById("btnDemoRef").onclick = () => checkRef(DEMO_REF, true);
+
+document.getElementById("btnApply").onclick = apply;
+document.getElementById("btnReset").onclick = () => location.reload();
+document.getElementById("btnDownResult").onclick = () => download(state.finalResult, state.finalResultName);
+document.getElementById("btnDownReport").onclick = () => download(state.finalReport, state.finalReportName);
+["filterWell","filterGene","filterEdit"].forEach(id => {
+  const el = document.getElementById(id);
+  el.addEventListener(id === "filterEdit" ? "change" : "input", renderDetail);
+});
+</script>
+</body>
+</html>

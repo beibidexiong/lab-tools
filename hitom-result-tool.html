@@ -195,7 +195,7 @@
     <div class="row" style="font-size:12px;gap:16px">
       <label style="white-space:nowrap">版式
         <select id="sumLayout" style="width:auto;display:inline-block;padding:4px 8px">
-          <option value="wide" selected>宽表（每孔一行 · 基因作表头）</option>
+          <option value="wide" selected>分组宽表（孔号 + 每组 3 基因列）</option>
           <option value="long">长表（逐条明细）</option>
         </select>
       </label>
@@ -230,6 +230,10 @@
         </select>
       </label>
     </div>
+    <div class="row" style="margin-top:8px;font-size:12px;align-items:flex-start">
+      <label style="white-space:nowrap">分组定义（孔段: 3个基因，每行一组；留空则按读数自动推断）</label>
+      <textarea id="sumGroups" rows="3" style="flex:1;font-family:ui-monospace,Consolas,monospace;font-size:12px;padding:6px;border:1px solid var(--line);border-radius:6px;background:#fafcff;color:var(--ink)" placeholder="例如：&#10;001-012: m12,m13,m14&#10;013-042: m24,m25,m26"></textarea>
+    </div>
     <div class="row" style="margin-top:10px">
       <button class="btn" id="btnSummary" disabled>生成简表</button>
       <button class="btn ghost" id="btnDownSummary" disabled>下载简表</button>
@@ -239,7 +243,7 @@
       border-radius:7px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px;
       background:#fafcff;color:var(--ink);resize:vertical" placeholder="宽表例如：孔号,m13,m14,m15,... / 003,-,4D/4D(1558),-"></textarea>
     <div class="foot">完整表（官方 9 列 result.xls + 逐孔 report.xls）与简表为两套独立产出，均需分别下载。
-      宽表：每孔一行、基因作表头（表头为 孔号,m13,m14,...），单元格为 变异类型(Reads)，多克隆用分号分隔，未测或无合格编辑填 -。
+      分组宽表：按孔段分块，每块表头为 孔号,mA,mB,mC（3 个基因列），每孔一行；单元格为 变异类型(Reads)，多克隆用分号分隔，未测或无合格编辑填 -。
       过滤规则：先剔除低于最低 Ratio / Reads、WT、纯 SNP 背景及多事件复杂异常变异，再每个「孔 × 基因」按 Reads 降序取最强 N 个克隆；
       变异类型内部逗号转为 +，避免 CSV 列错位。</div>
   </div>
@@ -562,23 +566,56 @@ function buildSummary(){
   };
   const out = [], wells = new Set(), genes = new Set();
   if (layout === "wide"){
-    const wellSet = new Set(), geneSet = new Set(), cellMap = new Map();
+    const wellSet = new Set(), cellMap = new Map(), wellGenes = new Map(), wellReads = new Map();
     for (const b of state.finalBlocks){
       wellSet.add(b.well);
       const gname = geneShort(b.gene);
-      geneSet.add(gname);
+      const d = wellGenes.get(b.well) || new Set(); d.add(gname); wellGenes.set(b.well, d);
+      const rd = wellReads.get(b.well) || new Map();
+      rd.set(gname, (rd.get(gname) || 0) + b.rows.reduce((s,r) => s + (parseInt(r.split("\t")[1],10) || 0), 0));
+      wellReads.set(b.well, rd);
       const clones = pickClones(b);
       if (!clones.length) continue;
-      const key = b.well + "\u0001" + gname;
-      cellMap.set(key, clones.map(cellOf).join(";"));
+      cellMap.set(b.well + "\u0001" + gname, clones.map(cellOf).join(";"));
       wells.add(b.well); genes.add(gname);
     }
-    const geneCols = [...geneSet].sort((a,b) => sortGene(a) - sortGene(b) || a.localeCompare(b));
-    const wellRows = [...wellSet].sort((a,b) => Number(a) - Number(b));
-    out.push(["孔号", ...geneCols].join(sep));
-    for (const w of wellRows){
-      const wlabel = stripZero ? String(Number(w)) : w;
-      out.push([wlabel, ...geneCols.map(g => cellMap.get(w + "\u0001" + g) || "-")].join(sep));
+    const allWells = [...wellSet].sort((a,b) => Number(a) - Number(b));
+    let groups = [];
+    for (const ln of (document.getElementById("sumGroups").value || "").split(/\r?\n/)){
+      const m = /^\s*(\d{1,3})\s*[-~]\s*(\d{1,3})\s*[:：]\s*(.+)$/.exec(ln);
+      if (!m) continue;
+      const gs = m[3].split(/[,，\s]+/).filter(Boolean).slice(0,3);
+      if (gs.length) groups.push({a: parseInt(m[1],10), b: parseInt(m[2],10), genes: gs});
+    }
+    if (!groups.length){
+      // auto-infer from dominant gene triplets over consecutive wells
+      const keyOf = w => {
+        const rd = wellReads.get(w) || new Map();
+        const tot = [...rd.values()].reduce((s,v) => s+v, 0) || 1;
+        return [...rd.entries()].filter(([,v]) => v >= tot * 0.05)
+          .sort((x,y) => y[1]-x[1]).slice(0,3).map(x=>x[0])
+          .sort((x,y) => sortGene(x)-sortGene(y) || x.localeCompare(y)).join(",");
+      };
+      for (const w of allWells){
+        const n = Number(w), k = keyOf(w);
+        if (groups.length && groups[groups.length-1].b === n-1 && groups[groups.length-1].key === k){
+          groups[groups.length-1].b = n;
+        } else {
+          groups.push({a:n, b:n, key:k, genes:k ? k.split(",") : []});
+        }
+      }
+    }
+    for (let gi = 0; gi < groups.length; gi++){
+      const g = groups[gi];
+      const cols = g.genes.slice(0,3);
+      const rows = allWells.filter(w => Number(w) >= g.a && Number(w) <= g.b);
+      if (!rows.length) continue;
+      if (gi) out.push("");
+      out.push(["孔号", ...cols].join(sep));
+      for (const w of rows){
+        const wlabel = stripZero ? String(Number(w)) : w;
+        out.push([wlabel, ...cols.map(x => cellMap.get(w + "\u0001" + x) || "-")].join(sep));
+      }
     }
   } else {
     for (const b of sorted){
@@ -602,7 +639,8 @@ function buildSummary(){
   state.summaryName = run + "_summary_" + date + (sep === "\t" ? ".xls" : ".csv");
   document.getElementById("sumOut").value = state.summaryText;
   document.getElementById("sumStat").textContent = layout === "wide"
-    ? "共 " + (out.length - 1) + " 孔 · " + genes.size + " 基因列 · " + wells.size + " 孔含编辑"
+    ? "共 " + (out.filter(l => l.startsWith("孔号")).length) + " 组 · " +
+      (out.filter(l => l && !l.startsWith("孔号")).length) + " 孔 · " + wells.size + " 孔含编辑"
     : "共 " + out.length + " 条 · " + wells.size + " 孔 · " + genes.size + " 基因";
   btnD.disabled = !out.length;
 }
@@ -779,7 +817,7 @@ document.getElementById("btnDownResult").onclick = () => download(state.finalRes
 document.getElementById("btnDownReport").onclick = () => download(state.finalReport, state.finalReportName);
 document.getElementById("btnSummary").onclick = buildSummary;
 document.getElementById("btnDownSummary").onclick = () => download(state.summaryText, state.summaryName);
-["sumLayout","sumTopN","sumMinRatio","sumMinReads","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio","sumSep"].forEach(id => {
+["sumLayout","sumGroups","sumTopN","sumMinRatio","sumMinReads","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio","sumSep"].forEach(id => {
   document.getElementById(id).addEventListener("change", buildSummary);
 });
 ["filterWell","filterGene","filterEdit"].forEach(id => {

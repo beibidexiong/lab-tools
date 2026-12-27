@@ -215,6 +215,11 @@
         <input type="number" id="sumMinReads" value="60" min="0" step="10"
                style="width:72px;display:inline-block;padding:4px 8px">
       </label>
+      <label style="white-space:nowrap">单基因例外
+        <input type="text" id="sumGeneMinReads" value="m15:30" style="width:96px;display:inline-block;padding:4px 8px"
+               placeholder="如 m15:30">
+      </label>
+      <label style="white-space:nowrap"><input type="checkbox" id="sumSideBySide"> 两组并排（2×2 网格）</label>
       <label style="white-space:nowrap"><input type="checkbox" id="sumOnlyEdit" checked> 仅列非 WT 编辑</label>
       <label style="white-space:nowrap"><input type="checkbox" id="sumIndelOnly" checked> 仅 indel 编辑（排除纯 SNP）</label>
       <label style="white-space:nowrap"><input type="checkbox" id="sumSkipComplex" checked> 排除复杂异常变异（≥4 事件）</label>
@@ -529,6 +534,11 @@ function buildSummary(){
   const minRatio = parseFloat(document.getElementById("sumMinRatio").value);
   const minPct = isFinite(minRatio) && minRatio > 0 ? minRatio : 0;
   const minReads = parseInt(document.getElementById("sumMinReads").value, 10) || 0;
+  const geneMinReads = {};
+  for (const part of (document.getElementById("sumGeneMinReads").value || "").split(/[,，\s]+/)){
+    const mm = /^(\w+)\s*[:：]\s*(\d+)$/.exec(part);
+    if (mm) geneMinReads[mm[1]] = parseInt(mm[2], 10);
+  }
   const onlyEdit = document.getElementById("sumOnlyEdit").checked;
   const indelOnly = document.getElementById("sumIndelOnly").checked;
   const skipComplex = document.getElementById("sumSkipComplex").checked;
@@ -550,8 +560,10 @@ function buildSummary(){
       const pct = parseFloat((f[2] || "0").replace("%",""));
       const reads = parseInt(f[1], 10);
       const lt = f[3] || "WT", rt = f[4] || "WT";
+      const gn = geneShort(b.gene);
       if (!isFinite(pct) || pct < minPct) return false;
-      if (isFinite(reads) && reads < minReads) return false;
+      const mr = geneMinReads[gn] !== undefined ? geneMinReads[gn] : minReads;
+      if (isFinite(reads) && reads < mr) return false;
       if (onlyEdit && lt === "WT" && rt === "WT") return false;
       if (indelOnly && !/[DI]|Large_Indel/.test(lt + rt)) return false;
       if (skipComplex && Math.max(lt.split(",").length, rt.split(",").length) >= 4) return false;
@@ -568,6 +580,7 @@ function buildSummary(){
     return s;
   };
   const out = [], wells = new Set(), genes = new Set();
+  let wideGroupCount = 0, wideWellCount = 0;
   if (layout === "wide"){
     const wellSet = new Set(), cellMap = new Map(), wellGenes = new Map(), wellReads = new Map();
     for (const b of state.finalBlocks){
@@ -646,16 +659,34 @@ function buildSummary(){
     } else {
       autoInfo.textContent = "使用自定义分组 " + groups.length + " 组（孔段→3基因）；清空可自动识别";
     }
-    for (let gi = 0; gi < groups.length; gi++){
-      const g = groups[gi];
-      const cols = g.genes.slice(0,3);
-      const rows = allWells.filter(w => Number(w) >= g.a && Number(w) <= g.b);
-      if (!rows.length) continue;
-      if (gi) out.push("");
-      out.push(["孔号", ...cols].join(sep));
-      for (const w of rows){
-        const wlabel = stripZero ? String(Number(w)) : w;
-        out.push([wlabel, ...cols.map(x => cellMap.get(w + "\u0001" + x) || "-")].join(sep));
+    wideGroupCount = groups.length; wideWellCount = allWells.length;
+    const blocks = groups.map(g => ({
+      cols: g.genes.slice(0,3),
+      rows: allWells.filter(w => Number(w) >= g.a && Number(w) <= g.b)
+    })).filter(x => x.rows.length);
+    const side = document.getElementById("sumSideBySide").checked;
+    const wlab = w => stripZero ? String(Number(w)) : w;
+    if (side){
+      for (let i = 0; i < blocks.length; i += 2){
+        const L = blocks[i], R = blocks[i+1];
+        if (i) out.push("");
+        out.push(["孔号", ...L.cols, "", ...(R ? ["孔号", ...R.cols] : [])].join(sep));
+        const n = Math.max(L.rows.length, R ? R.rows.length : 0);
+        for (let k = 0; k < n; k++){
+          const lw = L.rows[k], rw = R ? R.rows[k] : undefined;
+          const left = lw ? [wlab(lw), ...L.cols.map(x => cellMap.get(lw + "\u0001" + x) || "-")] : ["","","",""];
+          const right = rw ? [wlab(rw), ...R.cols.map(x => cellMap.get(rw + "\u0001" + x) || "-")] : (R ? ["","","",""] : []);
+          out.push([...left, "", ...right].join(sep));
+        }
+      }
+    } else {
+      for (let gi = 0; gi < blocks.length; gi++){
+        const B = blocks[gi];
+        if (gi) out.push("");
+        out.push(["孔号", ...B.cols].join(sep));
+        for (const w of B.rows){
+          out.push([wlab(w), ...B.cols.map(x => cellMap.get(w + "\u0001" + x) || "-")].join(sep));
+        }
       }
     }
   } else {
@@ -680,8 +711,7 @@ function buildSummary(){
   state.summaryName = run + "_summary_" + date + (sep === "\t" ? ".xls" : ".csv");
   document.getElementById("sumOut").value = state.summaryText;
   document.getElementById("sumStat").textContent = layout === "wide"
-    ? "共 " + (out.filter(l => l.startsWith("孔号")).length) + " 组 · " +
-      (out.filter(l => l && !l.startsWith("孔号")).length) + " 孔 · " + wells.size + " 孔含编辑"
+    ? "共 " + wideGroupCount + " 组（" + wideWellCount + " 孔）· " + wells.size + " 孔含编辑"
     : "共 " + out.length + " 条 · " + wells.size + " 孔 · " + genes.size + " 基因";
   btnD.disabled = !out.length;
 }
@@ -858,7 +888,7 @@ document.getElementById("btnDownResult").onclick = () => download(state.finalRes
 document.getElementById("btnDownReport").onclick = () => download(state.finalReport, state.finalReportName);
 document.getElementById("btnSummary").onclick = buildSummary;
 document.getElementById("btnDownSummary").onclick = () => download(state.summaryText, state.summaryName);
-["sumLayout","sumGroups","sumTopN","sumMinRatio","sumMinReads","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio","sumSep"].forEach(id => {
+["sumLayout","sumGroups","sumTopN","sumMinRatio","sumMinReads","sumGeneMinReads","sumSideBySide","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio","sumSep"].forEach(id => {
   document.getElementById(id).addEventListener("change", buildSummary);
 });
 ["filterWell","filterGene","filterEdit"].forEach(id => {

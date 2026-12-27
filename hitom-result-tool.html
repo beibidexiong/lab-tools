@@ -239,6 +239,9 @@
       <button class="btn ghost" id="btnDownSummary" disabled>下载简表</button>
       <span class="foot" id="sumStat"></span>
     </div>
+    <div class="row" style="margin-top:6px">
+      <span class="foot" id="sumAutoInfo"></span>
+    </div>
     <textarea id="sumOut" readonly style="width:100%;height:200px;margin-top:10px;border:1px solid var(--line);
       border-radius:7px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:12px;
       background:#fafcff;color:var(--ink);resize:vertical" placeholder="宽表例如：孔号,m13,m14,m15,... / 003,-,4D/4D(1558),-"></textarea>
@@ -587,23 +590,61 @@ function buildSummary(){
       const gs = m[3].split(/[,，\s]+/).filter(Boolean).slice(0,3);
       if (gs.length) groups.push({a: parseInt(m[1],10), b: parseInt(m[2],10), genes: gs});
     }
+    const autoInfo = document.getElementById("sumAutoInfo");
     if (!groups.length){
-      // auto-infer from dominant gene triplets over consecutive wells
-      const keyOf = w => {
+      // auto-detect well↔gene panels (1 well → N genes, N wells → 1 gene)
+      const pad3 = n => String(n).padStart(3, "0");
+      const rawKey = w => {
         const rd = wellReads.get(w) || new Map();
-        const tot = [...rd.values()].reduce((s,v) => s+v, 0) || 1;
-        return [...rd.entries()].filter(([,v]) => v >= tot * 0.05)
+        const vals = [...rd.values()];
+        const tot = vals.reduce((s,v) => s+v, 0) || 1;
+        const mx = vals.length ? Math.max(...vals) : 0;
+        const th = Math.max(tot * 0.05, mx * 0.10);
+        return [...rd.entries()].filter(([,v]) => v >= th)
           .sort((x,y) => y[1]-x[1]).slice(0,3).map(x=>x[0])
           .sort((x,y) => sortGene(x)-sortGene(y) || x.localeCompare(y)).join(",");
       };
-      for (const w of allWells){
-        const n = Number(w), k = keyOf(w);
-        if (groups.length && groups[groups.length-1].b === n-1 && groups[groups.length-1].key === k){
-          groups[groups.length-1].b = n;
-        } else {
-          groups.push({a:n, b:n, key:k, genes:k ? k.split(",") : []});
+      const raw = allWells.map(w => ({n: Number(w), k: rawKey(w)}));
+      const smooth = raw.map((r,i) => {
+        const cnt = new Map();
+        for (let j = Math.max(0,i-2); j <= Math.min(raw.length-1,i+2); j++){
+          cnt.set(raw[j].k, (cnt.get(raw[j].k) || 0) + (3 - Math.abs(j-i)));
+        }
+        return [...cnt.entries()].sort((a,b) => b[1]-a[1])[0][0];
+      });
+      for (let i = 0; i < raw.length; i++){
+        const n = raw[i].n, k = smooth[i], last = groups[groups.length-1];
+        if (last && last.key === k && n === last.b + 1) last.b = n;
+        else groups.push({a:n, b:n, key:k, genes:k ? k.split(",") : []});
+      }
+      let changed = true;
+      while (changed && groups.length > 1){
+        changed = false;
+        for (let i = 0; i < groups.length; i++){
+          if (groups[i].b - groups[i].a + 1 > 2) continue;
+          const prev = groups[i-1], next = groups[i+1];
+          if (!prev && !next) continue;
+          const pick = prev && next
+            ? (groups[i].genes.filter(g => next.genes.includes(g)).length >
+               groups[i].genes.filter(g => prev.genes.includes(g)).length ? next : prev)
+            : (prev || next);
+          if (pick === next) next.a = groups[i].a; else prev.b = groups[i].b;
+          groups.splice(i, 1); changed = true; break;
         }
       }
+      const geneWells = new Map();
+      for (const g of groups){
+        for (const w of allWells){
+          if (Number(w) < g.a || Number(w) > g.b) continue;
+          for (const gn of g.genes) geneWells.set(gn, (geneWells.get(gn) || 0) + 1);
+        }
+      }
+      autoInfo.textContent = "自动识别 " + groups.length + " 组：" +
+        groups.map(g => pad3(g.a) + "-" + pad3(g.b) + "→" + g.genes.join(",")).join("；") +
+        " ｜ 1孔→多基因 " + groups.filter(g => g.genes.length > 1).length +
+        " 组，多孔→单基因最多 " + Math.max(0, ...geneWells.values()) + " 孔";
+    } else {
+      autoInfo.textContent = "使用自定义分组 " + groups.length + " 组（孔段→3基因）；清空可自动识别";
     }
     for (let gi = 0; gi < groups.length; gi++){
       const g = groups[gi];

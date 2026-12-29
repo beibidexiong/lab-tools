@@ -228,12 +228,7 @@
       <label style="white-space:nowrap"><input type="checkbox" id="sumStripZero"> 孔号去前导零</label>
       <label style="white-space:nowrap"><input type="checkbox" id="sumReads" checked> 附 Reads</label>
       <label style="white-space:nowrap"><input type="checkbox" id="sumRatio"> 附 Ratio</label>
-      <label style="white-space:nowrap">分隔符
-        <select id="sumSep" style="width:auto;display:inline-block;padding:4px 8px">
-          <option value=",">逗号（CSV）</option>
-          <option value="tab">制表符（XLS）</option>
-        </select>
-      </label>
+      <span class="foot">简表固定为制表符分隔 .xls（无 CSV）</span>
     </div>
     <div class="row" style="margin-top:8px;font-size:12px;align-items:flex-start">
       <label style="white-space:nowrap">分组定义（孔段: 3个基因，每行一组；留空则按读数自动推断）</label>
@@ -253,7 +248,7 @@
     <div class="foot">完整表（官方 9 列 result.xls + 逐孔 report.xls）与简表为两套独立产出，均需分别下载。
       分组宽表：按孔段分块，每块表头为 孔号,mA,mB,mC（3 个基因列），每孔一行；单元格为 变异类型(Reads)，多克隆用分号分隔，未测或无合格编辑填 -。
       过滤规则：先剔除低于最低 Ratio / Reads、WT、纯 SNP 背景及多事件复杂异常变异，再每个「孔 × 基因」按 Reads 降序取最强 N 个克隆；
-      变异类型内部逗号转为 +，避免 CSV 列错位。</div>
+      简表固定为制表符分隔的 .xls（Excel 可直接打开）；变异类型内部逗号转为 +，保持列整齐。</div>
   </div>
 </main>
 
@@ -547,7 +542,7 @@ function buildSummary(){
   const stripZero = document.getElementById("sumStripZero").checked;
   const showReads = document.getElementById("sumReads").checked;
   const showRatio = document.getElementById("sumRatio").checked;
-  const sep = document.getElementById("sumSep").value === "tab" ? "\t" : ",";
+  const sep = "\t";
   const date = document.getElementById("dateInput").value.trim() || todayStr();
   const run = state.runLabel || state.run || "RUN";
   const sortGene = g => { const m = /(\d+)/.exec(g); return m ? parseInt(m[1],10) : 99999; };
@@ -708,7 +703,7 @@ function buildSummary(){
     }
   }
   state.summaryText = out.join("\n") + (out.length ? "\n" : "");
-  state.summaryName = run + "_summary_" + date + (sep === "\t" ? ".xls" : ".csv");
+  state.summaryName = run + "_summary_" + date + ".xls";
   document.getElementById("sumOut").value = state.summaryText;
   document.getElementById("sumStat").textContent = layout === "wide"
     ? "共 " + wideGroupCount + " 组（" + wideWellCount + " 孔）· " + wells.size + " 孔含编辑"
@@ -888,7 +883,7 @@ document.getElementById("btnDownResult").onclick = () => download(state.finalRes
 document.getElementById("btnDownReport").onclick = () => download(state.finalReport, state.finalReportName);
 document.getElementById("btnSummary").onclick = buildSummary;
 document.getElementById("btnDownSummary").onclick = () => download(state.summaryText, state.summaryName);
-["sumLayout","sumGroups","sumTopN","sumMinRatio","sumMinReads","sumGeneMinReads","sumSideBySide","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio","sumSep"].forEach(id => {
+["sumLayout","sumGroups","sumTopN","sumMinRatio","sumMinReads","sumGeneMinReads","sumSideBySide","sumOnlyEdit","sumIndelOnly","sumSkipComplex","sumShortGene","sumShowRank","sumStripZero","sumReads","sumRatio"].forEach(id => {
   document.getElementById(id).addEventListener("change", buildSummary);
 });
 ["filterWell","filterGene","filterEdit"].forEach(id => {
